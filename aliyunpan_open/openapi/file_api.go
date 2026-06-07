@@ -3,6 +3,7 @@ package openapi
 import (
 	"encoding/json"
 	"fmt"
+	"github.com/tickstep/aliyunpan-api/aliyunpan"
 	"github.com/tickstep/library-go/logger"
 	"strings"
 )
@@ -151,15 +152,15 @@ type (
 	}
 	// FileDownloadUrlResult 文件下载链接返回值
 	FileDownloadUrlResult struct {
-		Method          string `json:"method"`
-		Url             string `json:"url"`
-		Expiration      string `json:"expiration"`
-		Size            int64  `json:"size"`
-		StreamsUrl      string `json:"streamsUrl"`
-		ContentHash     string `json:"content_hash"`
-		ContentHashName string `json:"content_hash_name"`
-		FileId          string `json:"file_id"`
-		Description     string `json:"description"`
+		Method          string                                 `json:"method"`
+		Url             string                                 `json:"url"`
+		Expiration      string                                 `json:"expiration"`
+		Size            int64                                  `json:"size"`
+		StreamsUrl      *aliyunpan.ShareAlbumFileStreamUrlItem `json:"-"`
+		ContentHash     string                                 `json:"content_hash"`
+		ContentHashName string                                 `json:"content_hash_name"`
+		FileId          string                                 `json:"file_id"`
+		Description     string                                 `json:"description"`
 	}
 
 	// FileUpdateParam 文件更新参数
@@ -225,6 +226,38 @@ type (
 		AsyncTaskId string `json:"async_task_id"`
 	}
 )
+
+// UnmarshalJSON keeps openapi livp streamsUrl without breaking ordinary files
+// where the service may return an empty string instead of an object.
+func (r *FileDownloadUrlResult) UnmarshalJSON(data []byte) error {
+	type alias FileDownloadUrlResult
+	aux := struct {
+		StreamsUrl json.RawMessage `json:"streamsUrl"`
+		*alias
+	}{
+		alias: (*alias)(r),
+	}
+	if err := json.Unmarshal(data, &aux); err != nil {
+		return err
+	}
+	if stream, ok := parseOpenFileDownloadStreamsUrl(aux.StreamsUrl); ok {
+		r.StreamsUrl = stream
+	}
+	return nil
+}
+
+func parseOpenFileDownloadStreamsUrl(raw json.RawMessage) (*aliyunpan.ShareAlbumFileStreamUrlItem, bool) {
+	if len(raw) == 0 || string(raw) == "null" || string(raw) == `""` {
+		return nil, false
+	}
+	stream := &aliyunpan.ShareAlbumFileStreamUrlItem{}
+	if err := json.Unmarshal(raw, stream); err == nil {
+		if stream.Heic != "" || stream.Jpeg != "" || stream.Mov != "" {
+			return stream, true
+		}
+	}
+	return nil, false
+}
 
 // FileList 获取文件列表
 func (a *AliPanClient) FileList(param *FileListParam) (*FileListResult, *AliApiErrResult) {

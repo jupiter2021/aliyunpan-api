@@ -1,6 +1,9 @@
 package aliyunpan
 
-import "net/http"
+import (
+	"encoding/json"
+	"net/http"
+)
 
 type (
 	DownloadFuncCallback func(httpMethod, fullUrl string, headers map[string]string) (resp *http.Response, err error)
@@ -32,6 +35,42 @@ type (
 			PartSpeed int64 `json:"part_speed"`
 			PartSize  int64 `json:"part_size"`
 		} `json:"ratelimit"`
-		Description string `json:"description"`
+		// StreamsUrl 文件是 livp 时有值，包含图片和视频两个下载流
+		StreamsUrl  *ShareAlbumFileStreamUrlItem `json:"-"`
+		Description string                       `json:"description"`
 	}
 )
+
+// UnmarshalJSON parses both webapi streams_url and openapi streamsUrl responses.
+func (r *GetFileDownloadUrlResult) UnmarshalJSON(data []byte) error {
+	type alias GetFileDownloadUrlResult
+	aux := struct {
+		StreamsUrl      json.RawMessage `json:"streams_url"`
+		StreamsUrlCamel json.RawMessage `json:"streamsUrl"`
+		*alias
+	}{
+		alias: (*alias)(r),
+	}
+	if err := json.Unmarshal(data, &aux); err != nil {
+		return err
+	}
+	if stream, ok := parseDownloadStreamsUrl(aux.StreamsUrl); ok {
+		r.StreamsUrl = stream
+	} else if stream, ok := parseDownloadStreamsUrl(aux.StreamsUrlCamel); ok {
+		r.StreamsUrl = stream
+	}
+	return nil
+}
+
+func parseDownloadStreamsUrl(raw json.RawMessage) (*ShareAlbumFileStreamUrlItem, bool) {
+	if len(raw) == 0 || string(raw) == "null" || string(raw) == `""` {
+		return nil, false
+	}
+	stream := &ShareAlbumFileStreamUrlItem{}
+	if err := json.Unmarshal(raw, stream); err == nil {
+		if stream.Heic != "" || stream.Jpeg != "" || stream.Mov != "" {
+			return stream, true
+		}
+	}
+	return nil, false
+}

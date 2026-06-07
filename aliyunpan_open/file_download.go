@@ -30,6 +30,7 @@ RetryBegin:
 			CdnUrl:      "",
 			Expiration:  apiutil.UtcTime2LocalFormat(result.Expiration),
 			Size:        result.Size,
+			StreamsUrl:  result.StreamsUrl,
 			Description: result.Description,
 		}, nil
 	} else {
